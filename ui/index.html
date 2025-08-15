@@ -7,40 +7,106 @@
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.7/dist/purify.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
   </head>
   <body class="min-h-screen bg-gray-50 text-gray-900">
-    <div class="mx-auto max-w-6xl px-4 py-8">
-      <header class="mb-8 text-center">
-        <h1 class="text-2xl font-semibold tracking-tight">Alexandria — Search Your Library</h1>
-        <p class="mt-2 text-sm text-gray-600">Private, local-first search with citations and Obsidian deep links</p>
+    <style>
+      /* Dark stars background (canvas-based) */
+      .starfield { position: fixed; inset: 0; z-index: -1; background: radial-gradient(ellipse at bottom, #1B2735 0%, #090A0F 100%); }
+      canvas.stars { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+      /* Loader from https://codepen.io/psyonline/pen/yayYWg (minimized to essentials) */
+      .loader { position: relative; width: 90px; height: 14px; }
+      .loader span { position: absolute; height: 14px; width: 14px; background: #111827; border-radius: 50%; animation: upDown 1s infinite ease-in-out; }
+      .loader span:nth-child(1) { left: 0; animation-delay: 0s; }
+      .loader span:nth-child(2) { left: 19px; animation-delay: .1s; }
+      .loader span:nth-child(3) { left: 38px; animation-delay: .2s; }
+      .loader span:nth-child(4) { left: 57px; animation-delay: .3s; }
+      .loader span:nth-child(5) { left: 76px; animation-delay: .4s; }
+      @keyframes upDown { 0%, 100% { transform: translateY(0); opacity: .6;} 50% { transform: translateY(-10px); opacity: 1;} }
+      /* Background job panel */
+      .progress-wrap { position: relative; overflow: hidden; }
+      .progress-wrap.indeterminate::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(16,185,129,.9), transparent); animation: prog 1.2s linear infinite; }
+      @keyframes prog { 0% { transform: translateX(-100%);} 100% { transform: translateX(100%);} }
+    </style>
+    <div class="starfield"></div>
+    <canvas id="stars1" class="stars" style="opacity:.5"></canvas>
+    <canvas id="stars2" class="stars" style="opacity:.7"></canvas>
+    <canvas id="stars3" class="stars" style="opacity:.9"></canvas>
+    <div class="mx-auto max-w-6xl px-4 py-6">
+      <header class="mb-6 flex items-center justify-between text-white">
+        <div class="text-2xl font-semibold tracking-tight drop-shadow">Alexandria — Search Your Library</div>
+        <div class="flex items-center gap-2">
+          <button id="modelBtn" onclick="window.__openModel && window.__openModel()" class="rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20">Models</button>
+          <button id="uploadBtn" class="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="h-4 w-4"><path d="M12 2a1 1 0 0 1 1 1v10.586l2.293-2.293a1 1 0 1 1 1.414 1.414l-4.001 4a1 1 0 0 1-1.412 0l-4.001-4a1 1 0 1 1 1.414-1.414L11 13.586V3a1 1 0 0 1 1-1Z"/><path d="M4 15a1 1 0 0 1 1 1v3h14v-3a1 1 0 1 1 2 0v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a1 1 0 0 1 1-1Z"/></svg>New Library Entry</button>
+          <button id="syncBtn" class="inline-flex items-center gap-2 rounded-xl border border-white/30 bg-emerald-600/90 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" class="h-4 w-4"><path fill-rule="evenodd" d="M8 .198a8 8 0 0 0-2.53 15.596c.4.074.547-.174.547-.386 0-.19-.007-.693-.01-1.36-2.226.483-2.695-1.073-2.695-1.073-.364-.924-.89-1.17-.89-1.17-.727-.497.055-.487.055-.487.803.056 1.226.825 1.226.825.715 1.225 1.874.871 2.33.666.073-.518.28-.872.508-1.073-1.777-.202-3.644-.888-3.644-3.953 0-.873.312-1.587.824-2.148-.083-.203-.357-1.02.078-2.124 0 0 .67-.214 2.195.82a7.65 7.65 0 0 1 2-.268c.68.003 1.366.091 2 .268 1.524-1.034 2.194-.82 2.194-.82.436 1.104.162 1.921.08 2.124.513.561.824 1.275.824 2.148 0 3.073-1.87 3.748-3.651 3.947.287.247.543.735.543 1.482 0 1.07-.01 1.932-.01 2.194 0 .214.146.463.55.384A8 8 0 0 0 8 .198Z" clip-rule="evenodd"/></svg>
+            Sync GitHub
+          </button>
+        </div>
       </header>
+
+      <!-- Persistent background job tab (bottom-left) -->
+      <div id="jobPanel" class="fixed right-4 bottom-4 z-50">
+        <div id="jobCollapsed" class="flex cursor-pointer items-center gap-3 rounded-full border border-gray-200 bg-white/90 px-3 py-2 text-xs shadow-lg backdrop-blur">
+          <span id="jobLabel" class="font-medium text-gray-900">Librarian ready</span>
+          <div id="jobBarWrap" class="progress-wrap h-1 w-28 rounded bg-gray-200">
+            <div id="jobBar" class="h-full w-0 rounded bg-emerald-500 transition-all"></div>
+          </div>
+        </div>
+        <div id="jobExpanded" class="mt-2 hidden w-80 max-h-64 overflow-auto rounded-xl border border-gray-200 bg-white/95 p-3 text-xs shadow-xl backdrop-blur">
+          <div class="mb-2 flex items-center justify-between">
+            <div class="font-semibold text-gray-900">Librarian</div>
+            <button id="jobCollapse" class="rounded border border-gray-300 px-2 py-0.5">Close</button>
+          </div>
+          <ul id="jobLogs" class="space-y-1"></ul>
+        </div>
+      </div>
+
+      <!-- Model Modal -->
+      <div id="modelBack" class="fixed inset-0 z-40 hidden bg-black/30 backdrop-blur-sm"></div>
+      <div id="modelModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+        <div class="w-full max-w-lg rounded-2xl border border-gray-200 bg-white shadow-2xl">
+          <div class="flex items-center justify-between border-b border-gray-200 px-5 py-3">
+            <div class="text-sm font-semibold">Model settings</div>
+            <button id="modelClose" class="rounded-md border border-gray-300 px-3 py-1 text-xs">Close</button>
+          </div>
+          <div class="space-y-4 p-5 text-sm">
+            <div id="llmStatus" class="rounded border border-gray-200 bg-gray-50 p-3 text-xs">Loading…</div>
+            <div>
+              <label class="block text-xs text-gray-600">Ollama model</label>
+              <div class="mt-1 flex gap-2">
+                <select id="ollamaSelect" class="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"></select>
+                <button id="ollamaApply" class="rounded-md bg-gray-900 px-3 py-2 text-xs font-semibold text-white">Use</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <!-- Hero: centered search + new -->
       <section class="mb-6 flex items-center justify-center">
         <div class="w-full max-w-2xl">
           <div class="flex items-center gap-3">
-            <input id="q" type="text" placeholder="Ask anything about your notes…" class="w-full rounded-xl border border-gray-300 bg-white px-4 py-3 text-sm shadow-sm outline-none focus:border-gray-400 focus:ring-4 focus:ring-gray-200" />
-            <button id="go" class="rounded-xl bg-gray-900 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-black focus:ring-4 focus:ring-gray-200">Search</button>
-            <button id="newBtn" class="rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus:ring-4 focus:ring-emerald-200">New</button>
+            <input id="q" type="text" placeholder="Ask anything about your notes…" class="w-full rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-sm text-white placeholder-white/60 shadow-sm outline-none focus:border-white/50 focus:ring-4 focus:ring-white/20" />
+            <button id="go" class="rounded-xl bg-emerald-600/90 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-600 focus:ring-4 focus:ring-emerald-300/30">Search</button>
+            <button id="newBtn" class="rounded-xl bg-indigo-600/90 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-indigo-600 focus:ring-4 focus:ring-indigo-300/30">New</button>
           </div>
         </div>
       </section>
 
-      <!-- Main layout: results + side connected panel (hidden until first connect) -->
       <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div class="lg:col-span-2">
           <div id="results" class="space-y-4"></div>
         </div>
 
         <aside class="lg:col-span-1">
-          <div id="connectedPanel" class="sticky top-6 hidden rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+          <div id="connectedPanel" class="sticky top-6 hidden rounded-xl border border-white/20 bg-white/10 p-4 text-white shadow-sm backdrop-blur">
             <div class="flex items-center justify-between">
-              <div class="text-sm font-semibold text-gray-900">Connected (max 20)</div>
+              <div class="text-sm font-semibold">Connected (max 20)</div>
               <div class="flex items-center gap-2">
-                <button id="clearBtn" class="rounded-md border border-gray-300 px-2 py-1 text-xs">Clear</button>
-                <button id="synthBtn" class="rounded-md bg-emerald-600 px-2 py-1 text-xs font-semibold text-white">Synthesize</button>
+                <button id="clearBtn" class="rounded-md border border-white/30 px-2 py-1 text-xs">Clear</button>
+                <button id="synthBtn" class="rounded-md bg-emerald-600/90 px-2 py-1 text-xs font-semibold text-white">Synthesize</button>
               </div>
             </div>
             <div id="connected" class="mt-3 space-y-3"></div>
@@ -48,7 +114,109 @@
         </aside>
       </div>
 
-      <!-- Editor Modal -->
+      <!-- Upload Modal -->
+      <div id="uploadBack" class="fixed inset-0 z-40 hidden bg-black/30 backdrop-blur-sm"></div>
+      <div id="uploadModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+        <div class="w-full max-w-xl rounded-2xl border border-gray-200 bg-white shadow-2xl">
+          <div class="flex items-center justify-between border-b border-gray-200 px-5 py-3">
+            <div class="text-sm font-semibold">New Library Entry</div>
+            <button id="uploadClose" class="rounded-md border border-gray-300 px-3 py-1 text-xs">Close</button>
+          </div>
+          <div class="space-y-4 p-5">
+            <div class="rounded-md border border-emerald-300/40 bg-emerald-900/20 p-3 text-sm text-emerald-100"><span class="font-semibold">Librarian at work.</span> Uploads land in Inbox, are split, auto‑tagged, summarized, and placed correctly.</div>
+            <details class="rounded-md border border-gray-200 bg-gray-50 p-3 text-xs">
+              <summary class="cursor-pointer font-semibold text-gray-800">Prompts (advanced)</summary>
+              <div class="mt-2 grid grid-cols-1 gap-2">
+                <label class="block">Auto-tags
+                  <textarea id="pAutoTags" class="mt-1 w-full rounded border border-gray-300 p-2" rows="2" placeholder="Prefix for auto-tagging prompt..."></textarea>
+                </label>
+                <label class="block">Meeting analysis
+                  <textarea id="pMeeting" class="mt-1 w-full rounded border border-gray-300 p-2" rows="4" placeholder="Prefix for meeting analysis prompt..."></textarea>
+                </label>
+                <label class="block">Section title (meetings)
+                  <textarea id="pSection" class="mt-1 w-full rounded border border-gray-300 p-2" rows="2" placeholder="Prefix for section title prompt..."></textarea>
+                </label>
+                <label class="block">Overview (highlights/sections)
+                  <textarea id="pOverview" class="mt-1 w-full rounded border border-gray-300 p-2" rows="2" placeholder="Prefix for overview prompt..."></textarea>
+                </label>
+                <label class="block">Classify (folder)
+                  <textarea id="pClassify" class="mt-1 w-full rounded border border-gray-300 p-2" rows="2" placeholder="Prefix for classification prompt..."></textarea>
+                </label>
+                <div class="flex items-center justify-end gap-2">
+                  <button id="pReset" class="rounded border border-gray-300 px-3 py-1" type="button">Reset</button>
+                  <button id="pSave" class="rounded bg-gray-900 px-3 py-1 text-white" type="button">Save</button>
+                </div>
+              </div>
+            </details>
+            <div id="drop" class="flex h-36 items-center justify-center rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 text-sm text-gray-600">Drag & drop .md or .txt files here</div>
+            <div class="flex items-center gap-2 text-sm">
+              <input id="fileInput" type="file" accept=".md,.txt" multiple class="block w-full text-sm" />
+              <button id="uploadStart" class="rounded-md bg-gray-900 px-4 py-2 text-xs font-semibold text-white">Upload</button>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-600 mb-1">Or paste text</label>
+              <textarea id="pasteBox" placeholder="Paste long text, transcripts, notes…" class="h-36 w-full resize-y rounded-md border border-gray-300 p-3 text-sm" spellcheck="false"></textarea>
+            </div>
+            <div id="uploadList" class="rounded-md border border-gray-200 bg-gray-50 p-3 text-xs hidden">
+              <div class="font-semibold">Progress</div>
+              <div id="spinner" class="mt-2 hidden">
+                <div class="flex items-center justify-center">
+                  <div class="loader">
+                    <span></span><span></span><span></span><span></span><span></span>
+                  </div>
+                </div>
+              </div>
+              <ul id="uploadItems" class="mt-2 space-y-1"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sync GitHub Modal -->
+      <div id="syncBack" class="fixed inset-0 z-40 hidden bg-black/30 backdrop-blur-sm"></div>
+      <div id="syncModal" class="fixed inset-0 z-50 hidden flex items-center justify-center">
+        <div class="w-full max-w-xl rounded-2xl border border-gray-200 bg-white shadow-2xl">
+          <div class="flex items-center justify-between border-b border-gray-200 px-5 py-3">
+            <div class="text-sm font-semibold">Sync GitHub</div>
+            <button id="syncClose" class="rounded-md border border-gray-300 px-3 py-1 text-xs">Close</button>
+          </div>
+          <div class="space-y-4 p-5">
+            <div>
+              <label class="block text-xs text-gray-600">Repository URL</label>
+              <input id="repoUrl" placeholder="https://github.com/owner/repo" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm" />
+            </div>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label class="block text-xs text-gray-600">Branch/Tag (optional)</label>
+                <input id="repoRef" placeholder="main" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs text-gray-600">Personal Access Token (optional)</label>
+                <input id="repoPat" type="password" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+              <label class="inline-flex items-center gap-2 text-sm"><input id="optSumm" type="checkbox" class="rounded" checked /> Generate summaries & tags</label>
+              <label class="inline-flex items-center gap-2 text-sm"><input id="optMermaid" type="checkbox" class="rounded" checked /> Generate Mermaid diagrams</label>
+              <label class="inline-flex items-center gap-2 text-sm"><input id="optMirror" type="checkbox" class="rounded" /> Mirror only (no notes)</label>
+              <label class="inline-flex items-center gap-2 text-sm"><input id="optSkip" type="checkbox" class="rounded" checked /> Skip large/noisy paths</label>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-600">Ignore patterns (comma-separated)</label>
+              <input id="ignorePatterns" class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm" value=".git,node_modules,dist,build,.venv,*.lock" />
+            </div>
+            <div class="flex items-center justify-end gap-2 pt-2">
+              <button id="syncStart" class="rounded-md bg-gray-900 px-4 py-2 text-xs font-semibold text-white">Sync</button>
+            </div>
+            <div id="syncProgress" class="hidden rounded-md border border-gray-200 bg-gray-50 p-3 text-xs">
+              <div class="font-semibold">Progress</div>
+              <ul id="syncLogs" class="mt-2 space-y-1"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Editor Modal (existing) -->
       <div id="editorBack" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/30 backdrop-blur-sm"></div>
       <div id="editor" class="fixed inset-0 z-50 hidden flex items-center justify-center">
         <div class="w-full max-w-3xl rounded-2xl border border-gray-200 bg-white shadow-2xl">
@@ -70,7 +238,6 @@
             </div>
           </div>
           <div class="px-5">
-            <!-- Simple Toolbar -->
             <div class="mb-2 flex flex-wrap items-center gap-2">
               <button data-md="# " class="mdBtn rounded border border-gray-300 px-2 py-1 text-xs">H1</button>
               <button data-md="## " class="mdBtn rounded border border-gray-300 px-2 py-1 text-xs">H2</button>
@@ -93,6 +260,18 @@
     </div>
 
     <script>
+      // simple starfield on three canvases
+      (function(){
+        function initStars(id, count, speed){
+          const canvas = document.getElementById(id); if(!canvas) return; const ctx = canvas.getContext('2d');
+          function resize(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+          window.addEventListener('resize', resize); resize();
+          const stars = new Array(count).fill(0).map(()=>({ x: Math.random()*canvas.width, y: Math.random()*canvas.height, r: Math.random()*1.8+0.2 }));
+          function tick(){ ctx.clearRect(0,0,canvas.width,canvas.height); ctx.fillStyle = 'rgba(255,255,255,0.9)'; for(const s of stars){ s.y -= speed; if(s.y < -2) s.y = canvas.height + 2; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill(); } requestAnimationFrame(tick); }
+          tick();
+        }
+        initStars('stars1', 120, 0.15); initStars('stars2', 90, 0.10); initStars('stars3', 60, 0.06);
+      })();
       marked.setOptions({ gfm: true, breaks: true, headerIds: false, mangle: false });
       const renderer = new marked.Renderer();
       renderer.link = function(href, title, text) { const safeHref = href || '#'; const t = title ? ` title="${title}"` : ''; return `<a href="${safeHref}"${t} target="_blank" rel="noopener noreferrer">${text}</a>`; };
@@ -106,6 +285,35 @@
       const $synthBtn = document.getElementById('synthBtn');
       const $newBtn = document.getElementById('newBtn');
 
+      const $uploadBtn = document.getElementById('uploadBtn');
+      const $uploadBack = document.getElementById('uploadBack');
+      const $uploadModal = document.getElementById('uploadModal');
+      const $uploadClose = document.getElementById('uploadClose');
+      const $fileInput = document.getElementById('fileInput');
+      const $drop = document.getElementById('drop');
+      const $uploadStart = document.getElementById('uploadStart');
+      const $uploadList = document.getElementById('uploadList');
+      const $uploadItems = document.getElementById('uploadItems');
+      const $pSave = document.getElementById('pSave');
+      const $pReset = document.getElementById('pReset');
+      let pendingFiles = [];
+
+      const $syncBtn = document.getElementById('syncBtn');
+      const $syncBack = document.getElementById('syncBack');
+      const $syncModal = document.getElementById('syncModal');
+      const $syncClose = document.getElementById('syncClose');
+      const $repoUrl = document.getElementById('repoUrl');
+      const $repoRef = document.getElementById('repoRef');
+      const $repoPat = document.getElementById('repoPat');
+      const $optSumm = document.getElementById('optSumm');
+      const $optMermaid = document.getElementById('optMermaid');
+      const $optMirror = document.getElementById('optMirror');
+      const $optSkip = document.getElementById('optSkip');
+      const $ignorePatterns = document.getElementById('ignorePatterns');
+      const $syncStart = document.getElementById('syncStart');
+      const $syncProgress = document.getElementById('syncProgress');
+      const $syncLogs = document.getElementById('syncLogs');
+
       const $editor = document.getElementById('editor');
       const $editorBack = document.getElementById('editorBack');
       const $edTitle = document.getElementById('edTitle');
@@ -114,6 +322,19 @@
       const $editorSave = document.getElementById('editorSave');
       const $editorCancel = document.getElementById('editorCancel');
       const $btnLink = document.getElementById('btnLink');
+      // Job panel refs
+      const $jobCollapsed = document.getElementById('jobCollapsed');
+      const $jobExpanded = document.getElementById('jobExpanded');
+      const $jobCollapse = document.getElementById('jobCollapse');
+      const $jobLogs = document.getElementById('jobLogs');
+      const $jobLabel = document.getElementById('jobLabel');
+      const $jobBar = document.getElementById('jobBar');
+      const $jobBarWrap = document.getElementById('jobBarWrap');
+      // Model modal refs
+      const $modelBtn = document.getElementById('modelBtn');
+      const $modelBack = document.getElementById('modelBack');
+      const $modelModal = document.getElementById('modelModal');
+      const $modelClose = document.getElementById('modelClose');
 
       let lastResults = [];
       let connected = loadConnected();
@@ -179,7 +400,7 @@
         for (let i = 0; i < lastResults.length; i++) {
           const r = lastResults[i];
           const div = document.createElement('div');
-          div.className = 'rounded-xl border border-gray-200 bg-white p-5 shadow-sm';
+          div.className = 'rounded-xl border border-white/10 bg-white/10 p-5 shadow-sm backdrop-blur text-white';
           if (r.path && connectedPaths.has(r.path)) {
             div.classList.add('bg-emerald-50');
             div.classList.add('border-emerald-200');
@@ -188,11 +409,11 @@
           const displayTitle = r.title || r.path || '';
           const header = `
             <div class="flex items-center justify-between">
-              <div class="text-sm font-semibold text-gray-900">${escapeHtml(displayTitle)}</div>
+              <div class="text-sm font-semibold">${escapeHtml(displayTitle)}</div>
               <div class="flex items-center gap-2">
-                <button class="connectBtn rounded-md border border-gray-300 px-2 py-1 text-xs" data-index="${i}">Connect</button>
-                <button class="editBtn rounded-md border border-gray-300 px-2 py-1 text-xs" data-path="${r.path}">Edit</button>
-                ${r.obsidian_url ? `<a class="rounded-md border border-gray-300 px-2 py-1 text-xs text-emerald-700" href="${r.obsidian_url}">Open</a>` : ''}
+                <button class="connectBtn rounded-md border border-white/30 px-2 py-1 text-xs" data-index="${i}">Connect</button>
+                <button class="editBtn rounded-md border border-white/30 px-2 py-1 text-xs" data-path="${r.path}">Edit</button>
+                ${r.obsidian_url ? `<a class="rounded-md border border-white/30 px-2 py-1 text-xs text-emerald-300" href="${r.obsidian_url}">Open</a>` : ''}
               </div>
             </div>`;
 
@@ -203,10 +424,10 @@
 
           div.innerHTML = `
             ${header}
-            <div class="mt-2 prose prose-neutral max-w-none prose-headings:font-semibold prose-a:text-emerald-600 hover:prose-a:text-emerald-700 prose-pre:bg-gray-900 prose-pre:text-gray-100 prose-code:text-gray-900">
-              ${rawHtml}
+            <div class="mt-2 prose prose-invert max-w-none prose-headings:font-semibold prose-a:text-emerald-300 hover:prose-a:text-emerald-200">
+              ${stripFrontmatterFromHtml(rawHtml)}
             </div>
-            <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-gray-600">${r.path ? `<span class="truncate">${escapeHtml(r.path)}</span>` : ''}</div>
+            <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-white/70">${r.path ? `<span class="truncate">${escapeHtml(r.path)}</span>` : ''}</div>
           `;
 
           div.querySelectorAll('table').forEach(tbl => { const wrapper = document.createElement('div'); wrapper.className = 'overflow-x-auto'; tbl.parentNode.insertBefore(wrapper, tbl); wrapper.appendChild(tbl); });
@@ -219,45 +440,40 @@
         document.querySelectorAll('.editBtn').forEach(btn => btn.addEventListener('click', (e) => loadDocIntoEditor(e.currentTarget.getAttribute('data-path'))));
       }
 
-      async function connectItem(e) {
-        const idx = parseInt(e.currentTarget.getAttribute('data-index'));
-        const r = lastResults[idx];
-        if (!r || !r.path) return;
-        const res = await fetch(`/doc?${new URLSearchParams({ path: r.path })}`);
-        const data = await res.json();
-        if (data && data.path) {
-          if (connected.find(x => x.path === data.path)) return;
-          if (connected.length >= 20) return;
-          connected.push({ path: data.path, title: data.title, obsidian_url: data.obsidian_url });
-          saveConnected();
-          renderConnected();
-          renderResults({ results: lastResults });
-          // Smooth scroll to panel on first add
-          if (connected.length === 1) {
-            try { document.getElementById('connectedPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {}
-          }
-        }
-      }
+      async function connectItem(e) { const idx = parseInt(e.currentTarget.getAttribute('data-index')); const r = lastResults[idx]; if (!r || !r.path) return; const res = await fetch(`/doc?${new URLSearchParams({ path: r.path })}`); const data = await res.json(); if (data && data.path) { if (connected.find(x => x.path === data.path)) return; if (connected.length >= 20) return; connected.push({ path: data.path, title: data.title, obsidian_url: data.obsidian_url }); saveConnected(); renderConnected(); renderResults({ results: lastResults }); if (connected.length === 1) { try { document.getElementById('connectedPanel').scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch {} } } }
 
       function escapeHtml(s) { return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;'); }
 
+      // Remove YAML frontmatter blocks and render-escaped braces/JSON blobs
+      function stripFrontmatterFromHtml(html) {
+        try {
+          // remove code blocks containing frontmatter
+          let out = html.replace(/<pre><code>[\s\S]*?---[\s\S]*?---[\s\S]*?<\/code><\/pre>/gi, '');
+          // remove inline frontmatter-looking fenced blocks
+          out = out.replace(/---[\s\S]*?---/g, '');
+          // minimize standalone JSON metadata blocks by stripping leading/trailing braces lines
+          out = out.replace(/\{\s*"title"[\s\S]*?\}/g, '');
+          return out;
+        } catch { return html; }
+      }
+
       async function search() { const q = $q.value.trim(); if (!q) return; $go.disabled = true; $go.textContent = 'Searching…'; try { const res = await fetch(`/search?${new URLSearchParams({ q, top_k: '10' })}`); const data = await res.json(); renderResults(data); } catch (e) { console.error(e); $results.innerHTML = '<div class="text-sm text-red-600">Something went wrong.</div>'; } finally { $go.disabled = false; $go.textContent = 'Search'; } }
 
-      // Toolbar actions (simple formatting)
+      // Toolbar actions (editor)
       document.querySelectorAll('.mdBtn').forEach(b => b.addEventListener('click', () => insertAtCursor($edBody, b.getAttribute('data-md'))));
       document.querySelectorAll('.wrapBtn').forEach(b => b.addEventListener('click', () => wrapSelection($edBody, b.getAttribute('data-wrap'))));
       $btnLink.addEventListener('click', () => { const url = prompt('URL'); if (url) wrapSelection($edBody, '[', `](${url})`); });
 
       function insertAtCursor(textarea, text) { const start = textarea.selectionStart; const end = textarea.selectionEnd; const before = textarea.value.substring(0, start); const after = textarea.value.substring(end); textarea.value = before + text + after; textarea.selectionStart = textarea.selectionEnd = start + text.length; textarea.focus(); }
-      function wrapSelection(textarea, left, right = left) { const start = textarea.selectionStart; const end = textarea.selectionEnd; const sel = textarea.value.substring(start, end); const before = textarea.value.substring(0, start); const after = textarea.value.substring(end); textarea.value = before + left + sel + right; textarea.selectionStart = start + left.length; textarea.selectionEnd = start + left.length + sel.length; textarea.focus(); }
+      function wrapSelection(textarea, left, right = left) { const start = textarea.selectionStart; const end = textarea.selectionEnd; const sel = textarea.value.substring(start, end); const before = textarea.value.substring(0, start); const after = textarea.value.substring.substring ? textarea.value.substring(end) : textarea.value.slice(end); textarea.value = before + left + sel + right; textarea.selectionStart = start + left.length; textarea.selectionEnd = start + left.length + sel.length; textarea.focus(); }
 
-      $clearBtn.addEventListener('click', () => { connected = []; saveConnected(); renderConnected(); renderResults({ results: lastResults }); });
-      $synthBtn.addEventListener('click', async () => { if (!connected.length) return; const paths = connected.map(c => c.path); try { const res = await fetch('/synthesize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths }) }); const out = await res.json(); if (out && out.obsidian_url) { window.open(out.obsidian_url, '_blank'); } } catch (e) { console.error(e); } });
+      $clearBtn?.addEventListener('click', () => { connected = []; saveConnected(); renderConnected(); renderResults({ results: lastResults }); });
+      $synthBtn?.addEventListener('click', async () => { if (!connected.length) return; const paths = connected.map(c => c.path); try { const res = await fetch('/synthesize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paths }) }); const out = await res.json(); if (out && out.obsidian_url) { window.open(out.obsidian_url, '_blank'); } } catch (e) { console.error(e); } });
 
       $go.addEventListener('click', search); $q.addEventListener('keydown', (e) => { if (e.key === 'Enter') search(); });
 
+      // New → create Inbox note with "New -dd-mm-yy"
       function pad2(n) { return n.toString().padStart(2, '0'); }
-      // New → create in Inbox with title "New -dd-mm-yy" and open in Obsidian directly
       $newBtn.addEventListener('click', async () => {
         const now = new Date(); const dd = pad2(now.getDate()); const mm = pad2(now.getMonth() + 1); const yy = pad2(now.getFullYear().toString().slice(-2));
         const title = `New -${dd}-${mm}-${yy}`;
@@ -267,16 +483,170 @@
           if (!res.ok) throw new Error('save failed');
           const out = await res.json();
           if (out && out.obsidian_url) { window.open(out.obsidian_url, '_blank'); }
-        } catch (e) {
-          alert('New note failed. If you see 404 in the server logs, please restart the server so the /save route is active.');
-          console.error(e);
-        } finally {
-          $newBtn.textContent = prev; $newBtn.disabled = false;
-        }
+        } catch (e) { alert('New note failed. If you see 404, please restart the server so the /save route is active.'); console.error(e); }
+        finally { $newBtn.textContent = prev; $newBtn.disabled = false; }
       });
 
-      $editorCancel.addEventListener('click', closeEditor); $editorBack.addEventListener('click', closeEditor);
+      // Upload modal
+      async function loadPrompts() { try { const r = await fetch('/llm/prompts'); const j = await r.json(); const p = j.prompts || {}; document.getElementById('pAutoTags').value = p.auto_tags || ''; document.getElementById('pMeeting').value = p.meeting_analysis || ''; document.getElementById('pSection').value = p.section_title || ''; document.getElementById('pOverview').value = p.overview || ''; document.getElementById('pClassify').value = p.classify || ''; } catch {} }
+      async function savePrompts() { const prompts = { auto_tags: document.getElementById('pAutoTags').value, meeting_analysis: document.getElementById('pMeeting').value, section_title: document.getElementById('pSection').value, overview: document.getElementById('pOverview').value, classify: document.getElementById('pClassify').value }; try { await fetch('/llm/prompts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompts }) }); } catch {} }
+      function resetPromptsUI(){ ['pAutoTags','pMeeting','pSection','pOverview','pClassify'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; }); }
+      $pSave?.addEventListener('click', async ()=>{ await savePrompts(); });
+      $pReset?.addEventListener('click', ()=>{ resetPromptsUI(); });
+      function openUpload() { $uploadBack.classList.remove('hidden'); $uploadModal.classList.remove('hidden'); $uploadList.classList.add('hidden'); $uploadItems.innerHTML=''; $fileInput.value=''; pendingFiles = []; document.getElementById('pasteBox').value=''; loadPrompts(); }
+      function closeUpload() { $uploadBack.classList.add('hidden'); $uploadModal.classList.add('hidden'); }
+      $uploadBtn.addEventListener('click', openUpload);
+      $uploadClose.addEventListener('click', closeUpload);
+      $uploadBack.addEventListener('click', closeUpload);
+
+      ;['dragenter','dragover'].forEach(evt => $drop.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); $drop.classList.add('bg-gray-100'); }));
+      ;['dragleave','drop'].forEach(evt => $drop.addEventListener(evt, e => { e.preventDefault(); e.stopPropagation(); $drop.classList.remove('bg-gray-100'); }));
+      $drop.addEventListener('drop', e => { pendingFiles = Array.from(e.dataTransfer?.files || []).filter(f => /\.(md|txt)$/i.test(f.name)); });
+      $fileInput.addEventListener('change', () => { pendingFiles = Array.from($fileInput.files || []).filter(f => /\.(md|txt)$/i.test(f.name)); });
+
+      function jobSetLabel(text) { if ($jobLabel) $jobLabel.textContent = text; }
+      function jobStart() { jobSetLabel('Librarian working…'); $jobBarWrap.classList.add('indeterminate'); $jobBar.style.width = '0%'; $jobLogs.innerHTML=''; }
+      function jobDone(count) { jobSetLabel(`Done · ${count} notes`); $jobBarWrap.classList.remove('indeterminate'); $jobBar.style.width = '100%'; setTimeout(()=>{ $jobBar.style.width='0%'; jobSetLabel('Librarian ready'); }, 1800); }
+      function jobError(msg) { jobSetLabel('Error'); $jobBarWrap.classList.remove('indeterminate'); $jobBar.style.width='0%'; addJobLog(msg || 'Upload failed'); }
+      function addJobLog(msg) { const li=document.createElement('li'); li.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`; $jobLogs.appendChild(li); $jobExpanded.scrollTop = $jobExpanded.scrollHeight; }
+      $jobCollapsed.addEventListener('click', () => { $jobExpanded.classList.toggle('hidden'); });
+      $jobCollapse.addEventListener('click', () => { $jobExpanded.classList.add('hidden'); });
+
+      $uploadStart.addEventListener('click', async () => {
+        const files = Array.from(pendingFiles || []);
+        const pasted = (document.getElementById('pasteBox')?.value || '').trim();
+        if (!files.length && !pasted) { alert('Add .md/.txt files or paste text.'); return; }
+        await savePrompts();
+        $uploadList.classList.remove('hidden'); $uploadItems.innerHTML=''; document.getElementById('spinner')?.classList.remove('hidden');
+        files.forEach(f => { const li = document.createElement('li'); li.textContent = `${f.name} — queued`; li.dataset.name = f.name; $uploadItems.appendChild(li); });
+        if (pasted) { const li = document.createElement('li'); li.textContent = `pasted text — queued`; $uploadItems.appendChild(li); }
+        try {
+          const form = new FormData();
+          files.forEach(f => form.append('files', f, f.name));
+          form.append('target', 'Inbox');
+          form.append('split_sections', 'true');
+          form.append('use_llm', 'true');
+          form.append('auto_place', 'true');
+          if (pasted) form.append('paste', pasted);
+          const res = await fetch('/ingest/upload', { method: 'POST', body: form });
+          let out = {};
+          try { out = await res.json(); } catch {}
+          if (out && out.status === 'accepted' && out.job_id) {
+            closeUpload();
+            jobStart(); addJobLog('Started upload');
+            // keep UI free; poll for completion
+            const jobId = out.job_id;
+            async function poll() {
+              try {
+                const r = await fetch(`/ingest/jobs/${jobId}`);
+                const j = await r.json();
+                if (j.status === 'running') { (j.logs||[]).forEach(m=>addJobLog(m)); setTimeout(poll, 900); return; }
+                if (j.status === 'done') {
+                  jobDone(j.count || 0); addJobLog(`Created ${j.count} notes`);
+                  try { setTimeout(() => search(), 800); } catch {}
+                } else {
+                  jobError('Upload failed');
+                }
+              } catch { jobError('Error during upload'); }
+            }
+            poll();
+          } else {
+            document.getElementById('spinner')?.classList.add('hidden');
+            const li = document.createElement('li'); li.textContent = `Upload failed${out && out.error ? ': ' + out.error : ''}.`; $uploadItems.appendChild(li);
+          }
+        } catch (e) { document.getElementById('spinner')?.classList.add('hidden'); const li = document.createElement('li'); li.textContent = 'Error during upload.'; $uploadItems.appendChild(li); console.error(e); }
+      });
+
+      // Sync modal
+      function openSync() { $syncBack.classList.remove('hidden'); $syncModal.classList.remove('hidden'); $syncProgress.classList.add('hidden'); $syncLogs.innerHTML=''; }
+      function closeSync() { $syncBack.classList.add('hidden'); $syncModal.classList.add('hidden'); }
+      $syncBtn.addEventListener('click', openSync);
+      $syncClose.addEventListener('click', closeSync);
+      $syncBack.addEventListener('click', closeSync);
+
+      $syncStart.addEventListener('click', async () => {
+        const repo_url = $repoUrl.value.trim(); if (!repo_url) { alert('Enter a GitHub repo URL.'); return; }
+        const ref = $repoRef.value.trim();
+        const pat = $repoPat.value.trim();
+        const ignore_patterns = ($ignorePatterns.value || '').split(',').map(s => s.trim()).filter(Boolean);
+        const payload = {
+          repo_url,
+          ref: ref || undefined,
+          pat: pat || undefined,
+          options: {
+            llm_summaries: $optSumm.checked,
+            llm_tags: $optSumm.checked,
+            mermaid_diagrams: $optMermaid.checked,
+            mirror_only: $optMirror.checked,
+            ignore_patterns,
+          }
+        };
+        $syncProgress.classList.remove('hidden');
+        $syncLogs.innerHTML = '';
+        addLog('Clone…');
+        try {
+          const res = await fetch('/sync/github', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+          const out = await res.json();
+          if (out && out.status === 'ok') {
+            (out.messages || []).forEach(m => addLog(m));
+            addLog('Done.');
+            if (out.project_rel) {
+              try { const doc = await fetch(`/doc?${new URLSearchParams({ path: out.project_rel })}`); const data = await doc.json(); if (data && data.text) renderResults({ results: [{ text: data.text, title: data.title, path: data.path }] }); } catch {}
+            }
+          } else {
+            addLog('Failed.'); if (out && out.messages) out.messages.forEach(m => addLog(m));
+          }
+        } catch (e) { addLog('Error during sync.'); console.error(e); }
+      });
+
+      function addLog(msg) { const li = document.createElement('li'); li.textContent = msg; $syncLogs.appendChild(li); }
+
+      // Editor close handlers
+      $editorCancel.addEventListener('click', closeEditor);
+      $editorBack.addEventListener('click', closeEditor);
       $editorSave.addEventListener('click', saveEditor);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeEditor(); closeSync(); closeUpload(); closeModel(); } });
+
+      // Model modal
+      const $ollamaApply = document.getElementById('ollamaApply');
+      const $ollamaSelect = document.getElementById('ollamaSelect');
+      const $llmStatus = document.getElementById('llmStatus');
+
+      function openModel() { try { $modelBack.classList.remove('hidden'); $modelModal.classList.remove('hidden'); refreshLlmStatus(); } catch(e){} }
+      function closeModel() { try { $modelBack.classList.add('hidden'); $modelModal.classList.add('hidden'); } catch(e){} }
+      $modelBtn.addEventListener('click', openModel);
+      $modelBack.addEventListener('click', closeModel);
+      $modelClose.addEventListener('click', closeModel);
+      // expose a safe opener for inline onclick fallback
+      window.__openModel = openModel;
+
+      async function refreshLlmStatus() {
+        try {
+          const st = await fetch('/llm/status');
+          const s = await st.json();
+          const lines = [];
+          lines.push(`GGUF available: ${s.gguf_available ? 'yes' : 'no'}`);
+          lines.push(`GGUF path: ${s.gguf_path}`);
+          lines.push(`Ollama host: ${s.ollama_host}`);
+          lines.push(`Ollama model: ${s.ollama_model}`);
+          $llmStatus.textContent = lines.join('\n');
+          const lm = await fetch('/llm/models');
+          const dj = await lm.json();
+          const models = dj.models || [];
+          $ollamaSelect.innerHTML = models.map(m => `<option value="${m}">${m}</option>`).join('');
+          if (s.ollama_model && models.includes(s.ollama_model)) $ollamaSelect.value = s.ollama_model;
+        } catch (e) {
+          $llmStatus.textContent = 'Unable to query LLM status.';
+        }
+      }
+
+      $ollamaApply.addEventListener('click', async () => {
+        const model = $ollamaSelect.value;
+        try {
+          await fetch('/llm/select', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ backend: 'ollama', model }) });
+          await refreshLlmStatus();
+        } catch {}
+      });
 
       renderConnected();
       $q.focus();
