@@ -1,0 +1,6 @@
+alexandria.my-library {
+	encode zstd gzip
+	log
+	tls internal
+	reverse_proxy 127.0.0.1:7860
+}

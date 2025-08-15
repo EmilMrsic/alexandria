@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.python-version
+
+# Envs
+.venv/
+.env
+.env.*
+
+# OS
+.DS_Store
+
+# Tooling
+.pytest_cache/
+.coverage
+*.log
+
+# Local data/indexes
+AlexandriaVault/.index/
+models/
+
+# Obsidian workspace files (keep user content)
+AlexandriaVault/.obsidian/
